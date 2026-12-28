@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 pub mod albums;
+pub mod apps;
+pub mod skin_store;
 pub use buttons::{NowPlayingWheel, ScreenOffButtons};
 pub mod books;
 pub mod buttons;
@@ -844,6 +846,8 @@ pub struct PlatformState {
     pub download: Option<platform::DownloadLive>,
     /// Live progress of a report the owner is sending or saving.
     pub report: Option<platform::ReportLive>,
+    /// The platform is opening, installing or removing an app.
+    pub apps_busy: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1554,6 +1558,9 @@ pub struct AppModel {
     #[serde(default)]
     pub history: Vec<queue::HistoryEntry>,
     pub position_ms: u64,
+    /// The entry the queue ran out on and where (`queue`, `run_out`); none for older sessions.
+    #[serde(default)]
+    pub queue_ran_out: Option<(QueueEntryId, u64)>,
     pub output: AudioOutput,
     /// The headphone jack output plays on the internal speaker now: no
     /// headphones are in and the speaker is on (#28). Set by the runtime.
@@ -1746,6 +1753,10 @@ pub enum Effect {
     SetHomeShown(String, bool),
     /// Stop the update download in progress (Cancel on the update screen).
     CancelDownload,
+    /// Open, install, remove an app or choose the home (Home > Apps).
+    Apps(apps::AppRequest),
+    /// The skin store: read it, install, remove (Skin > Get Skins).
+    Store(skin_store::StoreRequest),
     QueueRemove(usize),
     QueueMove {
         index: usize,

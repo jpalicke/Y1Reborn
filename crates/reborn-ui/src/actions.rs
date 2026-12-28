@@ -273,6 +273,9 @@ impl Ui {
         if self.open_install_id(m, &row.key, &row.secondary) {
             return;
         }
+        if m.screen == Screen::Theme && Self::open_skin(m, &row.key) {
+            return;
+        }
         // Settings v2: holding Select on a setting explains it.
         if self.open_more(m, &row.label, &row.key) {
             return;
@@ -433,7 +436,7 @@ impl Ui {
         let modal = m.navigation.modal.is_some();
         let rows = if modal {
             Some(self.modal_rows(m, tracks))
-        } else if !Self::is_catalog(m.screen) && m.screen != Screen::Queue {
+        } else if !Self::is_catalog(m.screen) && !matches!(m.screen, Screen::Queue | Screen::Book) {
             Some(self.rows(m, tracks))
         } else {
             None
@@ -649,6 +652,9 @@ impl Ui {
                 m.navigation.modal_focus = focus;
             }
             return Effect::None;
+        }
+        if let Some(effect) = self.select_app(m, key).or_else(|| self.select_skin(m, key)) {
+            return effect;
         }
         if let Some(name) = key.strip_prefix("confirm:") {
             if let Some(action) = confirm_action(name) {

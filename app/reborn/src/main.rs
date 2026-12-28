@@ -18,6 +18,7 @@ mod playlists;
 mod runtime;
 mod scrobbling;
 mod share;
+mod skin_guard;
 mod skins;
 mod sleep_timer;
 mod video;
@@ -308,6 +309,11 @@ struct Runtime {
     platform: Option<client::Client>,
     /// A refresh (not a user operation) is in flight.
     platform_refresh_pending: bool,
+    /// The answer of a running apps request, or the list asked for at the start.
+    apps_reply: Option<runtime::AppReply>,
+    skin_store: runtime::SkinStore,
+    /// The start with the chosen skin is still being watched (`skin_guard`).
+    skin_on_trial: bool,
     platform_observed: bool,
     /// "Internal Storage is ready" was said this start.
     announced_setup: bool,
@@ -426,6 +432,8 @@ struct Runtime {
     wifi_idle_failed: bool,
     /// Bluetooth was powered down at runtime while unused (power plan 2026-12, 3c).
     bt_idle_off: bool,
+    /// When the radio was asked back after idle, until the daemon says it is wanted again.
+    bt_restoring: Option<Instant>,
     /// The reason and output last written to `/run/y2/awake.json`.
     awake_published: Option<(reborn_platform::power::AwakeReason, &'static str)>,
 }

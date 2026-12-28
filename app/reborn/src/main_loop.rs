@@ -296,6 +296,9 @@ pub(crate) fn run() -> Result<(), String> {
             Some(client::Client::spawn().map_err(|e| e.to_string())?)
         },
         platform_refresh_pending: false,
+        apps_reply: Some(crate::runtime::list_apps()),
+        skin_store: Default::default(),
+        skin_on_trial: false,
         platform_observed: false,
         announced_setup: false,
         asked_reports: false,
@@ -382,6 +385,7 @@ pub(crate) fn run() -> Result<(), String> {
         wifi_idle_off: false,
         wifi_idle_failed: false,
         bt_idle_off: false,
+        bt_restoring: None,
         awake_published: None,
     };
     rt.model.library.shelf = books::load_shelf(&root.join("state/books.json"));
@@ -393,19 +397,9 @@ pub(crate) fn run() -> Result<(), String> {
         .collect();
     rt.lastfm_view();
     if !rt.model.settings.theme.is_empty() {
-        let id = rt.model.settings.theme.clone();
         // A skin on a missing SD card or a refused skin falls back to Reborn's
         // own look for this session; the choice stays for the next start.
-        if let Err(e) = rt.apply_theme(&id, false) {
-            rt.log.emit(
-                Level::Warn,
-                "ui",
-                "skin_unavailable",
-                &e,
-                None,
-                json!({"skin":id}),
-            );
-        }
+        rt.start_saved_skin();
     }
     startup_phase(&log, process_started, "runtime_ready");
     let last_snapshot = Arc::new(Mutex::new(json!({"starting":true})));
@@ -738,6 +732,7 @@ fn shut_down(
     rt.model.playback = PlaybackState::Paused;
     rt.pending_reconfiguration = None;
     rt.checkpoint();
+    rt.skin_lasted();
     shutdown_ready &= !rt.dirty.persistence;
     rt.scanner.stop();
     if let Err(error) = rt.db.shutdown(Duration::from_secs(2)) {
@@ -1119,6 +1114,11 @@ impl MainLoop {
     /// The platform snapshot and tasks, and the live update download and report records.
     fn platform(&mut self, rt: &mut Runtime) {
         rt.poll_platform();
+        rt.poll_apps();
+        rt.poll_store();
+        if rt.skin_on_trial && self.process_started.elapsed() > skin_guard::LASTED {
+            rt.skin_lasted();
+        }
         if rt.platform_observed && !self.initial_platform_ready {
             self.initial_platform_ready = true;
             self.log.emit(
@@ -1647,8 +1647,9 @@ impl MainLoop {
         let mut bt_lost: Option<String> = None;
         let mut snapshots = 0u32;
         if let Some(service) = &rt.bluetooth {
-            while let Ok(s) = service.events.try_recv() {
+            while let Ok(mut s) = service.events.try_recv() {
                 snapshots += 1;
+                hold_wanted(&mut rt.bt_restoring, &mut s, Instant::now());
                 // Each snapshot, not only the last of a pass: a drop and the reconnect
                 // that follows it must start the peer's connection over.
                 self.auto_output.observe(&s);
@@ -1859,7 +1860,7 @@ impl MainLoop {
                                     .map_err(|_| "Wi-Fi busy".into())
                             }),
                         (Radio::Bluetooth, RadioAction::On | RadioAction::Off) => {
-                            rt.bluetooth_off_by_user = matches!(action, RadioAction::Off);
+                            rt.bluetooth_owner_switch(matches!(action, RadioAction::On));
                             if rt.bluetooth_off_by_user {
                                 rt.lost_peer = None;
                             }
@@ -1942,6 +1943,10 @@ impl MainLoop {
                                 "notice":rt.ui.notice,
                                 "installed":rt.ui.themes.iter().map(|t| json!({"id":t.id,"name":t.name,"author":t.author,"version":t.version,"dir":t.dir,"problem":t.problem})).collect::<Vec<_>>()})
                         })
+                }
+                Command::Store { request } => {
+                    let done = request.map_or(Ok(()), |request| rt.store_request(request));
+                    done.map(|()| rt.store_state())
                 }
                 Command::InputMonitor { seconds } => {
                     if self.monitor.is_some() {

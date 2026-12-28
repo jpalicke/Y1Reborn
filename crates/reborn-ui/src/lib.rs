@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod accent;
+mod apps_page;
 pub mod art;
 mod boot;
 mod buttons_page;
@@ -17,6 +18,8 @@ mod flow;
 mod folders;
 mod fontdata;
 mod glyph_cache;
+mod skin_store;
+mod views_store;
 pub use glyph_cache::{
     available as cjk_font_available, set_budget as set_glyph_budget, GLYPHS_PER_FRAME,
 };
@@ -81,10 +84,10 @@ use std::{
 
 pub use boot::{
     black_frame, boot_failure_screen, boot_label_frame, boot_mark_frame, boot_screen,
-    boot_transition, closing_label, failure_line_y, shutdown_frame, shutdown_plan, with_overlay,
-    BootPhase, ShutdownPlan, BAR_FILL, BAR_H, BAR_TRACK, BAR_W, BAR_X, BAR_Y, BOOT_FADE_FRAMES,
-    BOOT_FAILURE_LABELS, BOOT_FAILURE_TOKENS, BOOT_FINAL_LABEL, BOOT_PHASES, FAILURE_LINE_PITCH,
-    LABEL_Y, SAVING_LABEL,
+    boot_transition, closing_label, failure_line_y, failure_reason_y, shutdown_frame,
+    shutdown_plan, with_overlay, BootFailure, BootPhase, ShutdownPlan, BAR_FILL, BAR_H, BAR_TRACK,
+    BAR_W, BAR_X, BAR_Y, BOOT_FADE_FRAMES, BOOT_FAILURES, BOOT_FAILURE_LABELS, BOOT_FAILURE_TOKENS,
+    BOOT_FINAL_LABEL, BOOT_PHASES, FAILURE_LINE_PITCH, LABEL_Y, SAVING_LABEL,
 };
 pub use components::art_key;
 pub use reborn_core::Effect;
@@ -116,7 +119,7 @@ type GenreTotals = Option<(
     HashMap<(String, String), AlbumTotal>,
 )>;
 /// Library stamp and whether it holds a book and a film on the player.
-type ShelvesCache = Option<((usize, usize), (bool, bool))>;
+type ShelvesCache = Option<((usize, usize), reborn_core::home::Shelves)>;
 /// Library stamp, the playing song's id and source, and its library index.
 type PlayingIndex = Option<((usize, usize), i64, String, Option<usize>)>;
 
@@ -555,6 +558,8 @@ pub struct Ui {
     /// The Audiobooks rows, kept until the library, a book's progress, the chapters known or the
     /// playing book change (Y2Reborn #27: rebuilt several times a frame they made the list crawl).
     book_rows: RefCell<Option<views_books::BookRowsCache>>,
+    /// The open book page's chapters.
+    book_page: RefCell<views_books::PageCache>,
     /// The Videos rows, kept until the library changes: made with every film sorted by title,
     /// they were made again for each count and window, three times a frame while the list glides.
     video_rows: RefCell<Option<views_videos::RowsCache>>,
@@ -685,6 +690,8 @@ pub struct Ui {
     pub skin: Option<std::rc::Rc<skin::Skin>>,
     /// Installed skins, as last scanned for the picker.
     pub themes: Vec<skin::SkinInfo>,
+    /// The skin store's list and the skins on the player (docs/SKIN-STORE.md).
+    pub store: reborn_core::skin_store::SkinStore,
     /// Headphone profile files, as last scanned for the profile list.
     pub eq_profiles: Vec<reborn_core::eq::ProfileFile>,
 }

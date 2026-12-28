@@ -194,6 +194,7 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::Audiobooks => keys!("audiobooks"),
         Screen::Videos => keys!("videos"),
         Screen::Book => keys!("book"),
+        Screen::SettingsSystem if crate::apps_page::is_page(&m.navigation.filter) => keys!("apps"),
         Screen::SettingsSystem => keys!("service"),
         Screen::Battery => keys!("battery"),
         Screen::Sleep => keys!("sleep"),
@@ -263,6 +264,8 @@ pub(crate) fn skin_layout<'s>(
     // So is Wi-Fi Share's address with its code, and the drawing of the player's buttons.
     if (m.screen == Screen::SettingsLibrary && !ui.share.address.is_empty())
         || crate::buttons_page::face(m).is_some()
+        // The store's pages hold pictures and more rows than a skin's own list may show.
+        || (m.screen == Screen::Theme && crate::skin_store::is_page(&m.navigation.filter))
         || film_playing(m)
     {
         return None;
@@ -505,10 +508,7 @@ fn skinned_overlays(
             }
             None => {
                 let at = c.draw.len();
-                let rows: Vec<SheetRow> = rows
-                    .iter()
-                    .map(SheetRow::from_item)
-                    .collect();
+                let rows: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
                 if *dialog {
                     components::dialog(c, title, body, &rows, *focus, *danger);
                 } else {
@@ -654,10 +654,7 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
     let (title, body) = ui.modal_copy(m);
     let rows = ui.modal_rows_public(m, tracks);
     let focus = m.navigation.modal_focus.min(rows.len().saturating_sub(1));
-    let sheet: Vec<SheetRow> = rows
-        .iter()
-        .map(SheetRow::from_item)
-        .collect();
+    let sheet: Vec<SheetRow> = rows.iter().map(SheetRow::from_item).collect();
     match &m.navigation.modal {
         Some(Modal::Confirm(action)) => {
             let danger = crate::confirm_is_danger(*action);
@@ -848,6 +845,9 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::DacFilter => "DAC Filter".into(),
         Screen::ErrorReports if filter == "save" => "Save Report".into(),
         Screen::ErrorReports => "Error Reports".into(),
+        Screen::Theme if crate::skin_store::is_page(filter) => {
+            crate::skin_store::title(filter).into()
+        }
         Screen::Theme => "Skin".into(),
         // A country page names its country; as the page before another it is "Time Zone".
         Screen::TimeZone if filter == m.navigation.filter.as_str() => {
@@ -866,6 +866,9 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
             .into(),
         Screen::Videos => "Videos".into(),
         Screen::Book => "Audiobook".into(),
+        Screen::SettingsSystem if crate::apps_page::is_page(filter) => {
+            crate::apps_page::title(m, filter)
+        }
         Screen::SettingsSystem => "Service".into(),
         Screen::Battery => "Battery".into(),
         Screen::Sleep => "Sleep".into(),
