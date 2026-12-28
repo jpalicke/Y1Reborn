@@ -55,6 +55,8 @@ unsafe extern "C" {
     fn rb_wired_masters(low: c_int, medium: c_int, high: c_int) -> c_int;
     #[cfg(test)]
     fn rb_wired_note_live(live: c_int) -> c_int;
+    #[cfg(test)]
+    fn rb_gain_master(level: c_int, master_min: c_int) -> c_int;
     fn rb_sink_close(p: *mut c_void);
     fn rb_sink_write(p: *mut c_void, b: *const u8, frames: c_int) -> c_int;
     fn rb_sink_set_master(p: *mut c_void, left_cdb: c_int, right_cdb: c_int) -> c_int;
@@ -146,7 +148,8 @@ pub fn wired_epoch() -> u64 {
 }
 /// Choose the wired headphone level and DAC filter (Y2Linux kernel controls).
 /// Remembered for every wired stream; applied now where the amplifier is
-/// down. Ok(false): the kernel has no level control (older Y2Linux).
+/// down. Ok(false): the kernel has no level control (older Y2Linux, and the
+/// Innioasis Y1, whose level is the Master a stream starts with).
 pub fn wired_configure(
     level: reborn_core::HpLevel,
     filter: reborn_core::DacFilter,
@@ -789,6 +792,50 @@ mod wired_level_tests {
         let _ = wired_configure(HpLevel::Low, DacFilter::Fast);
         assert!(!fades(0));
         assert!(wired_configure(HpLevel::Low, DacFilter::Nos).is_err());
+    }
+}
+
+#[cfg(test)]
+mod gain_level_tests {
+    use super::*;
+    use reborn_core::HpLevel;
+
+    /// The Y1's Master: eight steps of 2 dB, -14 to 0 dB.
+    const Y1_MIN: c_int = -1400;
+
+    fn master(level: HpLevel, min: c_int) -> c_int {
+        // SAFETY: plain integers, no state.
+        unsafe { rb_gain_master(level.index() as c_int, min) }
+    }
+
+    #[test]
+    fn the_y1_levels_are_its_gain_steps_and_low_is_the_lowest() {
+        assert_eq!(master(HpLevel::Low, Y1_MIN), -1400);
+        assert_eq!(master(HpLevel::Medium, Y1_MIN), -800);
+        assert_eq!(master(HpLevel::High, Y1_MIN), 0);
+    }
+
+    /// The volume that keeps the loudness across a level change, and the safe
+    /// volume, are worked out from `HpLevel::peak_dbv`.
+    #[test]
+    fn the_y1_levels_are_as_far_apart_as_the_volume_takes_them_to_be() {
+        for level in HpLevel::ALL {
+            let gain = f64::from(master(level, Y1_MIN) - master(HpLevel::Low, Y1_MIN)) / 100.0;
+            let taken = level.peak_dbv() - HpLevel::Low.peak_dbv();
+            assert!(
+                (gain - taken).abs() < 0.3,
+                "{level:?}: {gain} dB, taken as {taken}"
+            );
+        }
+    }
+
+    /// The CS43131 without the level control (its Master falls to -127.5 dB).
+    #[test]
+    fn a_master_that_reaches_24_db_down_stays_there_at_every_level() {
+        for level in HpLevel::ALL {
+            assert_eq!(master(level, -12750), -2400);
+            assert_eq!(master(level, -2400), -2400);
+        }
     }
 }
 

@@ -1,5 +1,14 @@
 # Current Reborn state on the Y2
 
+## Innioasis Y1: Headphone Level drives the headphone amplifier
+
+- The Y1's kernel has no `HP Output Level`, so every level played at Master −24 dB, which its codec clamps to its
+  lowest gain (−14 dB): a higher level only lowered the volume. `rb_gain_master` now makes the level that gain
+  where Master cannot reach −24 dB: Low −14 (as before), Medium −8, High 0 dB, the distances of
+  `HpLevel::peak_dbv`, so `volume_for_level` and `safe_volume` hold. `hp_level_live` stays unknown (the volume
+  stays in software, `dac_volume::engage` leaves the stream alone); a higher level fades in (`level_raised`).
+- Tests `gain_level_tests`; `rb_sink_open` run against a stand-in ALSA card. Not heard on a player yet.
+
 ## Settings v2: eight places that say what they hold, every setting explained
 
 - **Tree** ([map](ui/REBORN-SETTINGS-MAP.md), [plan](ui/REBORN-SETTINGS-V2-PLAN.md)): Bluetooth (› Sound Quality =

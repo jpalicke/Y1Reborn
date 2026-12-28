@@ -65,7 +65,8 @@ const char *rb_alsa_error(int e) { return snd_strerror(e); }
  * stream starts and "HP Output Level Live" says what the stream got. Each
  * level has its own Master (Reborn's table, rb_wired_masters); it is set for
  * the level the amplifier really runs at. Until that is known, and on kernels
- * without the control, Master is -24 dB (quiet at any full scale). */
+ * without the control, Master is -24 dB (quiet at any full scale), except where
+ * Master is itself the amplifier's gain (rb_gain_master, the Innioasis Y1). */
 #define RB_MASTER_CDB_LEGACY -2400
 /* #28 speaker: the stock speaker volume's top step (cs43131_refresh_volume_for_
  * route, (15 - 15) * 4 + 6 half-dB = -3 dB) at the speaker's full scale. */
@@ -179,8 +180,32 @@ int rb_wired_note_live(int live) {
   wired_live = live;
   return raised;
 }
+/* Without the level control: the Master (centi-dB) of a level on a card whose
+ * Master goes down to `master_min`. The Innioasis Y1's Master is its headphone
+ * amplifier's gain, eight steps of 2 dB from -14 dB, so it is the level: Low
+ * is the lowest step, Medium 6 dB and High 14 dB above it, the distances
+ * between HpLevel's outputs. A Master that reaches -24 dB (the CS43131's on an
+ * older kernel) stays there. */
+int rb_gain_master(int level, int master_min) {
+  static const int above_low[3] = {0, 600, 1400};
+  if (master_min <= RB_MASTER_CDB_LEGACY || level < 0 || level > 2)
+    return RB_MASTER_CDB_LEGACY;
+  return master_min + above_low[level];
+}
+static int gain_master(snd_ctl_t *ctl, int level) {
+  snd_ctl_elem_id_t *id;
+  snd_ctl_elem_info_t *info;
+  long min, max;
+  snd_ctl_elem_id_alloca(&id);
+  snd_ctl_elem_info_alloca(&info);
+  if (ctl_id(ctl, "Master Playback Volume", id, info) < 0 ||
+      snd_ctl_get_dB_range(ctl, id, &min, &max) < 0)
+    return RB_MASTER_CDB_LEGACY;
+  return rb_gain_master(level, (int)min);
+}
 /* The Master level a wired stream at the chosen level uses on this kernel. */
 static int wired_master_cdb(void) {
+  int level = __atomic_load_n(&wired_level, __ATOMIC_RELAXED);
   snd_ctl_t *ctl = NULL;
   if (snd_ctl_open(&ctl, "hw:Y2Audio", 0) < 0)
     return RB_MASTER_CDB_LEGACY;
@@ -189,10 +214,10 @@ static int wired_master_cdb(void) {
   snd_ctl_elem_id_alloca(&id);
   snd_ctl_elem_info_alloca(&info);
   int present = ctl_id(ctl, "HP Output Level", id, info) >= 0;
+  int master = present ? __atomic_load_n(&wired_masters[level], __ATOMIC_RELAXED)
+                       : gain_master(ctl, level);
   snd_ctl_close(ctl);
-  return present ? __atomic_load_n(&wired_masters[__atomic_load_n(&wired_level, __ATOMIC_RELAXED)],
-                                    __ATOMIC_RELAXED)
-                 : RB_MASTER_CDB_LEGACY;
+  return master;
 }
 
 int rb_wired_device(char *out, int n) {
@@ -427,13 +452,20 @@ int rb_sink_open(const char *name, unsigned rate, unsigned format, int wired,
     }
   }
   /* The level must be in place before the stream powers the amplifier. */
-  int levels = 0, master = speaker ? RB_MASTER_CDB_SPEAKER : RB_MASTER_CDB_LEGACY;
+  int levels = 0, gain_level = -1; /* gain_level: the level Master itself sets */
+  int master = speaker ? RB_MASTER_CDB_SPEAKER : RB_MASTER_CDB_LEGACY;
   params->hp_level_live = -1;
   if (wired) {
     snd_ctl_t *ctl = NULL;
     if ((r = snd_ctl_open(&ctl, "hw:Y2Audio", 0)) < 0)
       goto fail;
     r = wired_apply(ctl);
+    if (r == 0 && !speaker) {
+      int level = __atomic_load_n(&wired_level, __ATOMIC_RELAXED);
+      master = gain_master(ctl, level);
+      if (master != RB_MASTER_CDB_LEGACY)
+        gain_level = level;
+    }
     snd_ctl_close(ctl);
     if (r < 0)
       goto fail;
@@ -513,6 +545,10 @@ int rb_sink_open(const char *name, unsigned rate, unsigned format, int wired,
       goto fail;
     if ((r = snd_mixer_selem_set_playback_switch_all(h, 1)) < 0)
       goto fail;
+    /* hp_level_live stays unknown: these 2 dB steps cannot take the user's
+     * volume, which goes on in software. */
+    if (gain_level >= 0)
+      params->level_raised = rb_wired_note_live(gain_level);
     /* The pin completes the path: the amplifier is up now, at this level. */
     snd_ctl_t *ctl = NULL;
     /* The speaker runs at its own full scale and Master, not a level's. */
