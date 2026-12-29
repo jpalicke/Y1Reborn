@@ -93,16 +93,29 @@ into `/dev/input/event3` of a player in Songs at their timing, and the focus rea
 ## Wheel Speed
 
 Wheel Speed (`WheelSpeed`, on the Fast Scrolling page) moves the row gate, not the letter gates above. The wheel's
-grid sets the choices: six scans are 61.3 ms, seven 71.5 ms and eight, a careful turn, 81.8 ms.
+grid sets the choices: six scans are 61.3 ms, eight, a careful turn, 81.8 ms and ten, a slow one, 102.2 ms.
 
 | Speed   | Two rows suggested from | Rows for 2 / 3 / 4 suggested, long lists | Menus     | Glide |
 |---------|-------------------------|------------------------------------------|-----------|-------|
 | Normal  | 66 ms, 4 detents        | 2 / 3 / 4                                | 1         | 1     |
-| Fast    | 72 ms, 3 detents        | 3 / 4 / 5                                | 2 at most | 1.5   |
-| Fastest | 80 ms, 3 detents        | 4 / 6 / 8                                | 2 at most | 2.5   |
+| Fast    | 90 ms, 3 detents        | 3 / 4 / 5                                | 2 at most | 1.5   |
+| Fastest | 100 ms, 2 detents       | 4 / 6 / 8                                | 2 at most | 2.5   |
 
-In a list with letters, 3 and 4 suggested are letters at every speed. The tests turn the wheel at even gaps; the
-speeds have not been tried with recorded spins or on a player.
+In a list with letters, 3 and 4 suggested are letters at every speed. A rotation ends after 220 ms at Normal and
+300 ms at Fast and Fastest.
+
+**An Innioasis Y1's turns are slower than the Y2's above.** Recorded 2026-12-28 on one (228 detents, 47 rotations,
+`Y1_TURNS` in reborn-platform `input.rs`): half the gaps are 80 ms or more, only 8 of 181 are under 45 ms, 34
+rotations have fewer than five detents, and 11 hitches of 222 to 274 ms fall inside a turn one way. No detents were
+lost between the wheel's interrupts and the input events. Wheel Speed's first gates (Fast 72 ms and 3 detents, Fastest
+80 ms and 3) came from the Y2's spins, and their owner felt no difference between the speeds. Detents of the
+recording that move more than one row:
+
+| Speed   | First gates | Gates above |
+|---------|-------------|-------------|
+| Normal  | 20          | 20          |
+| Fast    | 57          | 127         |
+| Fastest | 90          | 162         |
 
 Device test: `rebornctl fast-scroll [LEVEL] [STAY_MS] [FOCUS]` sets the level (and puts the focus on a
 row) and answers with the focus; the recorded spins are replayed into `/dev/input/event3` at their

@@ -232,7 +232,7 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
                 (
                     WheelSpeed::Fastest,
                     "Fastest",
-                    "A quick spin moves long lists by four rows or more, menus by two.",
+                    "All but a slow turn moves long lists by four rows or more, menus by two.",
                 ),
             ]
             .map(|(v, name, meaning)| {

@@ -261,9 +261,9 @@ const HELP: &[Help] = &[
     help(
         "choose:wheel_speed",
         "How far the wheel moves a list when you spin it. A slow turn is always one row.",
-        "Fast and Fastest move more rows for each step of a quick spin, in long lists and in \
-         menus, and lists settle on their row sooner. The volume and the letters are not \
-         affected: Letters Start sets when the letters come.",
+        "Fast and Fastest move more rows for each step of a spin, in long lists and in menus, and \
+         lists settle on their row sooner. Fastest starts at a steady turn, so go slowly for \
+         single rows. The volume is not affected, and Letters Start sets when the letters come.",
     ),
     help(
         "letters_album_views",

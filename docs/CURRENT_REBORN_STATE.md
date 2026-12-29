@@ -4,14 +4,16 @@
 
 - **Settings > Buttons & Wheel > Fast Scrolling > Wheel Speed** (`FastScroll::wheel_speed`, `WheelSpeed` in
   reborn-core `fast_scroll.rs`; picker `choose:wheel_speed`). Normal is the wheel as it was, and the default.
-- **Sooner**: `row_gate` is the spin that suggests two rows: 66 ms and 4 detents, Fast 72 ms and 3, Fastest 80 ms
-  and 3 (`InputManager::set_row_gate`). A careful turn (82 ms) stays one row. Letters Start alone sets when letters
-  come.
+- **Sooner**: `row_gate` is the spin that suggests two rows: 66 ms and 4 detents, Fast 90 ms and 3, Fastest 100
+  ms and 2 (`InputManager::set_wheel_speed`), and a pause of up to 300 ms no longer ends the spin at Fast and Fastest
+  (`WheelSpeed::pause_us`; Normal 220 ms). A slow turn (102 ms) stays one row at every speed, a careful one (82 ms)
+  only at Normal. Letters Start sets the spin that brings letters.
 - **Further** (`Ui::wheel`): a detent that suggests 2 / 3 / 4 rows moves a long list 3 / 4 / 5 at Fast and 4 / 6 / 8
   at Fastest. Any list of 40 rows or more counts as long then (Up Next, playlists, stations: one row at Normal).
   Shorter lists and menus move two at most and still go round. Sheets, volume, seeking and lyrics are unchanged.
 - **Quicker to settle**: `motion::apply` runs a list's and its highlight's glide 1.5 / 2.5 times as fast.
-- Tried by tests only, not on a player yet ([cadence](ui/REBORN-WHEEL-CADENCE.md)).
+- The first limits (72 and 80 ms) came from a Y2's spins and could not be felt on an Innioasis Y1, whose recorded
+  turns go at 80 ms a detent; these are tested against that recording ([cadence](ui/REBORN-WHEEL-CADENCE.md)).
 
 ## Innioasis Y1: Headphone Level drives the headphone amplifier
 

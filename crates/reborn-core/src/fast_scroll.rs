@@ -47,12 +47,22 @@ pub enum WheelSpeed {
 }
 impl WheelSpeed {
     /// The spin from which a detent suggests two rows: (spin speed at most, microseconds; detents
-    /// at least). All lie under a careful turn's 82 ms (docs/ui/REBORN-WHEEL-CADENCE.md).
+    /// at least). Normal lies under a careful turn's 82 ms; Fast and Fastest take that pace in, as
+    /// turns on an Innioasis Y1 seldom go quicker (docs/ui/REBORN-WHEEL-CADENCE.md).
     pub const fn row_gate(self) -> (u64, u32) {
         match self {
             Self::Normal => (66_000, 4),
-            Self::Fast => (72_000, 3),
-            Self::Fastest => (80_000, 3),
+            Self::Fast => (90_000, 3),
+            Self::Fastest => (100_000, 2),
+        }
+    }
+
+    /// A pause this long ends a rotation, microseconds: the next detent is isolated again. The
+    /// wheel of a Y1 hitches for up to 274 ms in the middle of a turn; Fast and Fastest go on.
+    pub const fn pause_us(self) -> u64 {
+        match self {
+            Self::Normal => 220_000,
+            Self::Fast | Self::Fastest => 300_000,
         }
     }
 

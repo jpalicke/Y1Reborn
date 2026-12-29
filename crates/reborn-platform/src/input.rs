@@ -2,7 +2,7 @@
 
 use reborn_core::{
     buttons::{ButtonContext, Command, Control, Gesture, Layer, Layout},
-    Action, NormalizedInput, NowPlayingWheel, PhysicalControl, ScreenOffButtons,
+    Action, NormalizedInput, NowPlayingWheel, PhysicalControl, ScreenOffButtons, WheelSpeed,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -23,15 +23,9 @@ const MAX_READS_PER_DEVICE: usize = 16;
 /// twice (a bounced data-ready edge re-reading the latched APT32F frame). A
 /// person spinning hard produces detents tens of milliseconds apart.
 pub const WHEEL_DUPLICATE_US: u64 = 8_000;
-/// A pause this long ends a rotation: the next detent is isolated again.
-pub const WHEEL_RESET_US: u64 = 220_000;
 /// The spin that suggests 3 or 4 steps (the UI's letters) at Normal: six detents at a spin speed
 /// of 54 ms or less. Settings > Buttons & Wheel > Fast Scrolling > Letters Start moves it.
 pub const LETTER_GATE: (u64, u32) = (54_000, 6);
-/// A sustained rotation faster than this (and at least this many detents long) moves two rows per
-/// detent (one row per detent at a careful pace, Y2Linux #64). Settings > Buttons & Wheel >
-/// Fast Scrolling > Wheel Speed moves it.
-pub const ROW_GATE: (u64, u32) = reborn_core::WheelSpeed::Normal.row_gate();
 /// The gaps the spin's speed is taken from. The APT32F scans every 10.2 ms and sends a detent
 /// 3 scans apart at the fastest (30.7 ms); a fast human spin also has a 100-200 ms gap every 3 to
 /// 5 detents. An average of all gaps kept those hitches and sat at 55-65 ms on a flat-out spin,
@@ -58,8 +52,10 @@ pub struct WheelCadence {
     gaps: [u64; WHEEL_SPEED_GAPS],
     /// The spin (interval at most, detents at least) before 3 or 4 steps are suggested.
     gate: (u64, u32),
-    /// The spin (interval at most, detents at least) before 2 steps are suggested.
-    row_gate: (u64, u32),
+    /// Settings > Buttons & Wheel > Fast Scrolling > Wheel Speed: the spin before 2 steps are
+    /// suggested (one row per detent at a careful pace, Y2Linux #64), and the pause that ends a
+    /// rotation.
+    speed: WheelSpeed,
 }
 impl Default for WheelCadence {
     fn default() -> Self {
@@ -69,7 +65,7 @@ impl Default for WheelCadence {
             interval_us: 0,
             gaps: [0; WHEEL_SPEED_GAPS],
             gate: LETTER_GATE,
-            row_gate: ROW_GATE,
+            speed: WheelSpeed::Normal,
         }
     }
 }
@@ -85,7 +81,7 @@ impl WheelCadence {
         let Some(gap) = at_us.checked_sub(then) else {
             return Some(self.restart());
         };
-        if direction != clockwise || gap >= WHEEL_RESET_US {
+        if direction != clockwise || gap >= self.speed.pause_us() {
             return Some(self.restart());
         }
         if gap < WHEEL_DUPLICATE_US {
@@ -118,7 +114,7 @@ impl WheelCadence {
     }
     fn steps(&self) -> u8 {
         let (gate_us, gate_streak) = self.gate;
-        let (row_us, row_streak) = self.row_gate;
+        let (row_us, row_streak) = self.speed.row_gate();
         let spun = self.interval_us <= gate_us && self.streak >= gate_streak;
         match self.interval_us {
             // The fastest step comes only past the gate, so a harder gate also holds it back.
@@ -131,7 +127,7 @@ impl WheelCadence {
     pub fn reset(&mut self) {
         *self = Self {
             gate: self.gate,
-            row_gate: self.row_gate,
+            speed: self.speed,
             ..Self::default()
         };
     }
@@ -285,7 +281,8 @@ pub struct InputManager {
     hold: Duration,
     /// The spin that suggests letters (Fast Scrolling > Letters Start).
     letter_gate: (u64, u32),
-    row_gate: (u64, u32),
+    /// How soon a spin moves by more rows (Fast Scrolling > Wheel Speed).
+    wheel_speed: WheelSpeed,
 }
 
 impl InputManager {
@@ -349,7 +346,7 @@ impl InputManager {
             epoch: Instant::now(),
             hold: LONG_PRESS,
             letter_gate: LETTER_GATE,
-            row_gate: ROW_GATE,
+            wheel_speed: WheelSpeed::Normal,
         }
     }
 
@@ -365,7 +362,7 @@ impl InputManager {
             epoch: Instant::now(),
             hold: LONG_PRESS,
             letter_gate: LETTER_GATE,
-            row_gate: ROW_GATE,
+            wheel_speed: WheelSpeed::Normal,
         }
     }
 
@@ -392,9 +389,9 @@ impl InputManager {
         self.letter_gate = gate;
     }
 
-    /// The spin (spin speed at most, detents at least) that suggests two rows.
-    pub fn set_row_gate(&mut self, gate: (u64, u32)) {
-        self.row_gate = gate;
+    /// How soon a spin suggests two rows, and the pause that ends it.
+    pub fn set_wheel_speed(&mut self, speed: WheelSpeed) {
+        self.wheel_speed = speed;
     }
 
     fn hold_for(&self, control: PhysicalControl) -> Duration {
@@ -733,7 +730,7 @@ impl InputManager {
                 .unwrap_or_else(|| now.saturating_duration_since(self.epoch).as_micros() as u64);
             let cadence = self.wheel.entry(identity.to_owned()).or_default();
             cadence.gate = self.letter_gate;
-            cadence.row_gate = self.row_gate;
+            cadence.speed = self.wheel_speed;
             let steps = if stamp_us.is_none() {
                 // Receipt time cannot distinguish separate queued detents.
                 cadence.reset();
@@ -2271,7 +2268,10 @@ mod tests {
         for i in 0..10 {
             cadence.detent(true, i * 40_000);
         }
-        assert_eq!(cadence.detent(true, 360_000 + WHEEL_RESET_US), Some(1));
+        assert_eq!(
+            cadence.detent(true, 360_000 + WheelSpeed::Normal.pause_us()),
+            Some(1)
+        );
         let mut input = InputManager::empty();
         let now = Instant::now();
         for _ in 0..10 {
@@ -2963,23 +2963,24 @@ mod tests {
 
     #[test]
     fn wheel_speed_brings_rows_sooner_and_leaves_letters_alone() {
-        use reborn_core::WheelSpeed::{Fast, Fastest, Normal};
-        let spin = |speed: reborn_core::WheelSpeed, gap_us: u64| -> Vec<u8> {
+        use WheelSpeed::{Fast, Fastest, Normal};
+        let spin = |speed: WheelSpeed, gap_us: u64| -> Vec<u8> {
             let mut cadence = WheelCadence {
-                row_gate: speed.row_gate(),
+                speed,
                 ..WheelCadence::default()
             };
             (0..12)
                 .filter_map(|i| cadence.detent(true, i * gap_us))
                 .collect()
         };
-        // Seven scans (71 ms) a detent: one row at Normal, two from the third detent when faster.
-        assert!(spin(Normal, 71_000).iter().all(|&n| n == 1));
-        assert_eq!(&spin(Fast, 71_000)[..4], &[1, 1, 2, 2]);
-        assert_eq!(&spin(Fastest, 71_000)[..4], &[1, 1, 2, 2]);
-        // A careful turn (82 ms) stays one row at every speed.
+        // Eight scans (82 ms) a detent, the usual pace on a Y1: one row at Normal, two from the
+        // third detent at Fast and from the second at Fastest.
+        assert!(spin(Normal, 82_000).iter().all(|&n| n == 1));
+        assert_eq!(&spin(Fast, 82_000)[..4], &[1, 1, 2, 2]);
+        assert_eq!(&spin(Fastest, 82_000)[..4], &[1, 2, 2, 2]);
+        // A slow turn (ten scans, 102 ms) stays one row at every speed.
         for speed in [Normal, Fast, Fastest] {
-            assert!(spin(speed, 82_000).iter().all(|&n| n == 1), "{speed:?}");
+            assert!(spin(speed, 102_000).iter().all(|&n| n == 1), "{speed:?}");
         }
         // Letters Start alone decides when letters come: the same detent at every speed.
         for gap in [41_000, 51_000, 61_000] {
@@ -2989,10 +2990,81 @@ mod tests {
         }
     }
 
+    /// Real turns recorded on an Innioasis Y1 (2026-12-28): the time since the detent before,
+    /// microseconds, negative for a counterclockwise detent. Half the gaps are 80 ms or more.
+    #[rustfmt::skip]
+    const Y1_TURNS: [i64; 228] = [
+        1000000, 91197, 70914, 131397, 1286690, 4067365, 191709, 71837, 476370, 4047015, 242652,
+        8831891, 171841, 263493, 203601, 192361, 232515, 101460, -5708499, -82787, -92113,
+        -79810, -60609, -49452, -81680, -80158, -60718, -222347, -82799, -80528, -71397, -80028,
+        -131083, -81072, -92871, -71794, -90360, -79929, -71121, -151985, -69782, -72565,
+        -70451, -100977, -60455, -70351, -111064, -81326, -82964, -81107, -110127, -91119,
+        -160891, -71311, -72331, -61039, -80016, -51056, -90026, -71194, 424844, 212989, 262885,
+        100794, -436649, -90343, -83103, -80978, -70051, -72078, -49532, -373943, -110897,
+        365378, 70901, 81796, 60649, 112757, 50316, 68938, 80547, 82162, 121374, 51631, 242079,
+        81094, 162017, 91435, 92009, -1032502, -485273, -3589308, 2095011, 90785, 61023, 91694,
+        92062, 81429, 40542, 61034, 99180, 50964, 71324, 71987, 60496, 81363, 39355, 70857,
+        60510, 21282, 70745, 41374, -872459, -59848, -253554, -61901, -68645, -72927, 25482537,
+        80604, 173030, 71210, 262068, -224453, -90911, -121267, -90799, -90969, -90880, -60783,
+        -73065, 474479, 456199, -2169498, 3053565, 190540, 436443, 528013, 4374043, 213005,
+        1725525, 162129, 274227, -639378, -1552501, -60221, -111409, 1055733, 5563025, 91429,
+        101417, 102181, 40289, 72082, 60286, 91684, 120272, 51003, 81585, 60676, 50932, 82133,
+        89105, -154473, -80458, -101459, -40360, -91031, -70897, -70671, -93353, -70866,
+        -222272, -70718, -61808, -59364, -81099, -103310, -263342, -101714, -120814, 214406,
+        90899, 71574, 71442, 40676, 71408, 69194, 61218, 70903, 81803, 72151, 81052, 69374,
+        60560, 133061, 81596, 69678, 112273, -1279018, 2731422, 70366, 71741, 306142, 61099,
+        100047, 51027, 70907, 51458, 61343, 61171, 80885, 69016, 51434, 92003, 91120, -162357,
+        -61356, -59816, -80867, -73043, -171371, -51094, -80569, -40107, -60818, -63263, -60701,
+    ];
+
+    #[test]
+    fn faster_wheel_speeds_act_on_turns_recorded_on_a_y1() {
+        // The gates of 9.3.78.3 (72 and 80 ms) came from a Y2's quicker spins: on these turns even
+        // Fastest left 138 of the 228 detents at one row, and the setting could not be felt.
+        let sped_up = |speed| {
+            let mut cadence = WheelCadence {
+                speed,
+                ..WheelCadence::default()
+            };
+            let mut at = 0;
+            Y1_TURNS
+                .iter()
+                .filter(|gap| {
+                    at += gap.unsigned_abs();
+                    cadence.detent(**gap > 0, at).is_some_and(|n| n >= 2)
+                })
+                .count()
+        };
+        assert_eq!(sped_up(WheelSpeed::Normal), 20);
+        assert_eq!(sped_up(WheelSpeed::Fast), 127);
+        assert_eq!(sped_up(WheelSpeed::Fastest), 162);
+    }
+
+    #[test]
+    fn a_short_hitch_ends_a_rotation_at_normal_only() {
+        // The wheel of a Y1 hitches for up to 274 ms in the middle of a turn.
+        let after = |speed, pause: u64| {
+            let mut cadence = WheelCadence {
+                speed,
+                ..WheelCadence::default()
+            };
+            for i in 0..5 {
+                cadence.detent(true, i * 80_000);
+            }
+            cadence.detent(true, 320_000 + pause)
+        };
+        assert_eq!(after(WheelSpeed::Normal, 274_000), Some(1));
+        assert_eq!(after(WheelSpeed::Fast, 274_000), Some(2));
+        assert_eq!(after(WheelSpeed::Fastest, 274_000), Some(2));
+        for speed in [WheelSpeed::Normal, WheelSpeed::Fast, WheelSpeed::Fastest] {
+            assert_eq!(after(speed, speed.pause_us()), Some(1), "{speed:?}");
+        }
+    }
+
     #[test]
     fn the_wheel_speed_set_on_the_input_reaches_the_wheel_and_outlives_a_pause() {
         let mut input = InputManager::empty();
-        input.set_row_gate(reborn_core::WheelSpeed::Fast.row_gate());
+        input.set_wheel_speed(WheelSpeed::Fast);
         for start in [10_000, 20_000] {
             let steps: Vec<_> = (0..4)
                 .filter_map(|i| detent(&mut input, KEY_DOWN, start + i * 71))
