@@ -85,6 +85,8 @@ into `/dev/input/event3` of a player in Songs at their timing, and the focus rea
   | +5      | 44 ms, 10 | 0 %     | 0 %        | 3 %   | 34 % | 100 %    | 16 / 11      |
   | Hardest | 36 ms, 10 | 0 %     | 0 %        | 0 %   | 8 %  | 96 %     | 18 / 14      |
 
+  Off, past Hardest, has a gate no spin reaches; a version without it reads Hardest.
+
   The 9.3.57 Normal (median, 56 ms, 6) took 36 % of quick row turns as letters and 97 % of fast
   spins; this one takes 7 % and 91 %.
 - Letter pace (150 ms), two rows per detent under 66 ms (at Wheel Speed's Normal, below) and Letters Stay (0.7 s) stay as they were.

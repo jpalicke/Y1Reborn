@@ -211,7 +211,9 @@ mod tests {
         };
         assert!(!f.album_views);
         assert_eq!(summary(f), "Changed");
-        assert_eq!(fraction(FastScroll::default(), START), 0.5);
+        let start = |level| fraction(FastScroll::default().with_level(level), START);
+        assert_eq!((start(0), start(LETTERS_START_LEVELS - 1)), (0., 1.));
+        assert!((fraction(FastScroll::default(), START) - 6. / 13.).abs() < 0.001);
         assert!((fraction(FastScroll::default(), STAY) - 0.1333).abs() < 0.01);
     }
 }

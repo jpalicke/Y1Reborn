@@ -2207,6 +2207,23 @@ mod tests {
     }
 
     #[test]
+    fn letters_off_keeps_the_hardest_spin_to_rows() {
+        let off = reborn_core::FastScroll::default()
+            .with_level(reborn_core::fast_scroll::LETTERS_START_LEVELS - 1);
+        for speed in [WheelSpeed::Normal, WheelSpeed::Fast, WheelSpeed::Fastest] {
+            let mut cadence = WheelCadence {
+                gate: off.gate(),
+                speed,
+                ..WheelCadence::default()
+            };
+            let most = (0..200)
+                .filter_map(|i| cadence.detent(true, i * 31_000))
+                .max();
+            assert_eq!(most, Some(2), "{speed:?}");
+        }
+    }
+
+    #[test]
     fn a_recorded_spin_with_hitches_reaches_the_hard_gates() {
         // A flat-out spin recorded on a player (ms): the wheel's 31-71 ms steps with a 100-150 ms
         // hitch every few detents. The average of the gaps kept the hitches and never got under

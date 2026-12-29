@@ -4,8 +4,12 @@
 use serde::{Deserialize, Serialize};
 
 /// The levels of Letters Start, Easier to Harder (13 since 9.3.57; 7 before, saved as
-/// `letters_start`).
-pub const LETTERS_START_LEVELS: u8 = 13;
+/// `letters_start`), then Off.
+pub const LETTERS_START_LEVELS: u8 = 14;
+/// The level of the hardest spin that still brings letters.
+const LETTERS_START_HARDEST: u8 = LETTERS_START_LEVELS - 2;
+/// The level at which no spin brings letters.
+const LETTERS_START_OFF: u8 = LETTERS_START_LEVELS - 1;
 /// Letters Start's default level, Normal.
 pub const LETTERS_START_NORMAL: u8 = 6;
 /// Letters Stay's range and step, in milliseconds.
@@ -18,7 +22,7 @@ pub const LETTERS_STAY_STEP_MS: u16 = 100;
 /// so each level is a step of its own, from spins on the click wheel's 10.2 ms grid
 /// (docs/ui/REBORN-WHEEL-CADENCE.md): no level turns a careful row-by-row turn into letters;
 /// Normal turns about one quick row turn in fifteen into letters and nine fast spins in ten;
-/// Hardest only a long flat-out spin.
+/// Hardest only a long flat-out spin; Off none.
 const GATES: [(u64, u32); LETTERS_START_LEVELS as usize] = [
     (80_000, 4),
     (64_000, 4),
@@ -33,6 +37,7 @@ const GATES: [(u64, u32); LETTERS_START_LEVELS as usize] = [
     (46_000, 10),
     (44_000, 10),
     (36_000, 10),
+    (0, u32::MAX),
 ];
 
 /// How far and how soon the wheel moves a list. One detent on its own is one row at every speed,
@@ -104,7 +109,7 @@ pub struct FastScroll {
     /// Letters Start on the seven levels before 9.3.57 (0 to 6, 3 Normal): half the level, so a
     /// version from before reads a nearby level. `level` is the setting.
     pub letters_start: u8,
-    /// An odd level of the thirteen, which `letters_start` cannot hold; an even one is
+    /// An odd level, which `letters_start` cannot hold; an even one is
     /// `letters_start * 2` and leaves this empty, so equal settings are equal values.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub letters_start_odd: Option<u8>,
@@ -134,11 +139,15 @@ impl FastScroll {
         GATES[usize::from(self.level())]
     }
 
-    /// Letters Start, 0 (Easiest) to `LETTERS_START_LEVELS - 1` (Hardest).
+    /// Letters Start, 0 (Easiest) to `LETTERS_START_HARDEST`, then `LETTERS_START_OFF`.
     pub fn level(self) -> u8 {
         self.letters_start_odd
-            .unwrap_or(self.letters_start.saturating_mul(2))
-            .min(LETTERS_START_LEVELS - 1)
+            .unwrap_or(
+                self.letters_start
+                    .saturating_mul(2)
+                    .min(LETTERS_START_HARDEST),
+            )
+            .min(LETTERS_START_OFF)
     }
 
     /// These settings with Letters Start at `level`.
@@ -160,13 +169,14 @@ impl FastScroll {
     }
 
     /// Letters Start in words: the ends and Normal by name, the levels between counted from
-    /// Normal ("-2", "+3").
+    /// Normal ("-2", "+3"), and Off.
     pub fn start_label(self) -> String {
         let level = self.level();
         match level {
             0 => "Easiest".into(),
             LETTERS_START_NORMAL => "Normal".into(),
-            l if l == LETTERS_START_LEVELS - 1 => "Hardest".into(),
+            LETTERS_START_HARDEST => "Hardest".into(),
+            LETTERS_START_OFF => "Off".into(),
             l if l < LETTERS_START_NORMAL => format!("-{}", LETTERS_START_NORMAL - l),
             l => format!("+{}", l - LETTERS_START_NORMAL),
         }
@@ -214,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn thirteen_levels_keep_a_nearby_level_for_older_versions() {
+    fn every_level_keeps_a_nearby_level_for_older_versions() {
         let d = FastScroll::default();
         let labels: Vec<String> = (0..LETTERS_START_LEVELS)
             .map(|l| d.with_level(l).start_label())
@@ -223,7 +233,7 @@ mod tests {
             labels,
             [
                 "Easiest", "-5", "-4", "-3", "-2", "-1", "Normal", "+1", "+2", "+3", "+4", "+5",
-                "Hardest"
+                "Hardest", "Off"
             ]
         );
         for level in 0..LETTERS_START_LEVELS {
@@ -243,6 +253,20 @@ mod tests {
         // Saved before 9.3.57: Firm (4 of 7) reads as +2 of 13.
         let firm: FastScroll = serde_json::from_str(r#"{"letters_start":4}"#).unwrap();
         assert_eq!(firm.start_label(), "+2");
+    }
+
+    #[test]
+    fn off_comes_after_hardest_and_no_spin_reaches_it() {
+        let off = FastScroll::default().with_level(LETTERS_START_LEVELS - 1);
+        assert_eq!(off.start_label(), "Off");
+        assert_eq!(off.gate(), (0, u32::MAX));
+        let hardest = off.with_level(LETTERS_START_LEVELS - 2);
+        assert_eq!(hardest.start_label(), "Hardest");
+        assert_eq!(hardest.gate(), (36_000, 10));
+        let json = serde_json::to_string(&off).unwrap();
+        assert_eq!(serde_json::from_str::<FastScroll>(&json).unwrap(), off);
+        // A version from before Off reads Hardest, by either field.
+        assert_eq!((off.letters_start, off.letters_start_odd), (6, Some(13)));
     }
 
     #[test]

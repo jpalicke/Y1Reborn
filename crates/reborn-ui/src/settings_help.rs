@@ -249,7 +249,8 @@ const HELP: &[Help] = &[
         "How fast you spin before a long list steps by letter. Easier: a gentle spin.",
         "Spin the wheel quickly in Songs, Artists, Albums or Folders and the list steps a letter \
          at a time. Easier brings the letters with a gentler, shorter spin; Harder needs a \
-         quicker, longer one, so a quick turn still moves row by row.",
+         quicker, longer one, so a quick turn still moves row by row. Off, past Hardest, never \
+         steps by letter.",
     ),
     help(
         "letters_stay",

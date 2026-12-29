@@ -11,6 +11,8 @@
 - **Further** (`Ui::wheel`): a detent that suggests 2 / 3 / 4 rows moves a long list 3 / 4 / 5 at Fast and 4 / 6 / 8
   at Fastest. Any list of 40 rows or more counts as long then (Up Next, playlists, stations: one row at Normal).
   Shorter lists and menus move two at most and still go round. Sheets, volume, seeking and lyrics are unchanged.
+- **Letters Start > Off** (past Hardest): no spin steps by letter; every long list moves by rows. An older version
+  reads it as Hardest.
 - **Quicker to settle**: `motion::apply` runs a list's and its highlight's glide 1.5 / 2.5 times as fast.
 - The first limits (72 and 80 ms) came from a Y2's spins and could not be felt on an Innioasis Y1, whose recorded
   turns go at 80 ms a detent; these are tested against that recording ([cadence](ui/REBORN-WHEEL-CADENCE.md)).

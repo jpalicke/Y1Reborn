@@ -13,13 +13,13 @@ fn arg<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         .and_then(|i| args.get(i + 1))
         .map(String::as_str)
 }
-/// `fast-scroll [LEVEL 0-12] [STAY_MS] [FOCUS]`: the arguments after the command, in order.
+/// `fast-scroll [LEVEL 0-13] [STAY_MS] [FOCUS]`: the arguments after the command, in order.
 fn fast_scroll(args: &[String]) -> Result<Command, String> {
     fn at<T: std::str::FromStr>(args: &[String], index: usize) -> Result<Option<T>, String> {
         args.get(index)
             .map(|s| s.parse())
             .transpose()
-            .map_err(|_| "fast-scroll [LEVEL 0-12] [STAY_MS] [FOCUS]".to_owned())
+            .map_err(|_| "fast-scroll [LEVEL 0-13] [STAY_MS] [FOCUS]".to_owned())
     }
     Ok(Command::FastScroll {
         level: at(args, 1)?,
