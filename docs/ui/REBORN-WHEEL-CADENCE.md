@@ -87,8 +87,22 @@ into `/dev/input/event3` of a player in Songs at their timing, and the focus rea
 
   The 9.3.57 Normal (median, 56 ms, 6) took 36 % of quick row turns as letters and 97 % of fast
   spins; this one takes 7 % and 91 %.
-- Letter pace (150 ms), two rows per detent under 66 ms and Letters Stay (0.7 s) stay as they were.
+- Letter pace (150 ms), two rows per detent under 66 ms (at Wheel Speed's Normal, below) and Letters Stay (0.7 s) stay as they were.
   The saved level keeps its number.
+
+## Wheel Speed
+
+Wheel Speed (`WheelSpeed`, on the Fast Scrolling page) moves the row gate, not the letter gates above. The wheel's
+grid sets the choices: six scans are 61.3 ms, seven 71.5 ms and eight, a careful turn, 81.8 ms.
+
+| Speed   | Two rows suggested from | Rows for 2 / 3 / 4 suggested, long lists | Menus     | Glide |
+|---------|-------------------------|------------------------------------------|-----------|-------|
+| Normal  | 66 ms, 4 detents        | 2 / 3 / 4                                | 1         | 1     |
+| Fast    | 72 ms, 3 detents        | 3 / 4 / 5                                | 2 at most | 1.5   |
+| Fastest | 80 ms, 3 detents        | 4 / 6 / 8                                | 2 at most | 2.5   |
+
+In a list with letters, 3 and 4 suggested are letters at every speed. The tests turn the wheel at even gaps; the
+speeds have not been tried with recorded spins or on a player.
 
 Device test: `rebornctl fast-scroll [LEVEL] [STAY_MS] [FOCUS]` sets the level (and puts the focus on a
 row) and answers with the focus; the recorded spins are replayed into `/dev/input/event3` at their

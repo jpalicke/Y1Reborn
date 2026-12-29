@@ -259,6 +259,13 @@ const HELP: &[Help] = &[
          to turn back; shorter returns to rows sooner.",
     ),
     help(
+        "choose:wheel_speed",
+        "How far the wheel moves a list when you spin it. A slow turn is always one row.",
+        "Fast and Fastest move more rows for each step of a quick spin, in long lists and in \
+         menus, and lists settle on their row sooner. The volume and the letters are not \
+         affected: Letters Start sets when the letters come.",
+    ),
+    help(
         "letters_album_views",
         "Whether Albums and Cover Flow step by letter on a fast spin.",
         "Off, Albums and Cover Flow never jump by letter: a fast spin moves two albums at a time, \
@@ -481,6 +488,7 @@ fn default_label(key: &str) -> Option<String> {
         | "artists_list"
         | "choose:haptics"
         | "choose:wrap_around"
+        | "choose:wheel_speed"
         | "choose:artist_albums" => crate::customize::default_name(key)?.to_owned(),
         _ => return None,
     })
@@ -543,6 +551,13 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
             differs(s.fast_scroll.letters_stay_ms == d.fast_scroll.letters_stay_ms)?;
             Effect::SetFastScroll(reborn_core::FastScroll {
                 letters_stay_ms: d.fast_scroll.letters_stay_ms,
+                ..s.fast_scroll
+            })
+        }
+        "choose:wheel_speed" => {
+            differs(s.fast_scroll.wheel_speed == d.fast_scroll.wheel_speed)?;
+            Effect::SetFastScroll(reborn_core::FastScroll {
+                wheel_speed: d.fast_scroll.wheel_speed,
                 ..s.fast_scroll
             })
         }

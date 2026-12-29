@@ -9,7 +9,7 @@ pub mod clock;
 mod countries;
 pub mod eq;
 pub mod fast_scroll;
-pub use fast_scroll::FastScroll;
+pub use fast_scroll::{FastScroll, WheelSpeed};
 pub mod home;
 pub use home::{HOME_HIDEABLE, HOME_PINNABLE};
 pub mod lyrics;

@@ -1319,6 +1319,7 @@ impl MainLoop {
                     rt.model.settings.buttons.hold.millis(),
                 ));
                 input.set_letter_gate(rt.model.settings.fast_scroll.gate());
+                input.set_row_gate(rt.model.settings.fast_scroll.wheel_speed.row_gate());
                 let lit = !rt.model.screen_off;
                 let seek_run = rt.seek_run;
                 let actions = self.action_router.route(&event, !rt.model.screen_off);

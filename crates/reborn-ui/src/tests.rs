@@ -2075,8 +2075,30 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
     );
     assert_eq!(
         labels(&ui, &m),
-        ["Letters Start", "Letters Stay", "Letters in Album Views"]
+        [
+            "Letters Start",
+            "Letters Stay",
+            "Wheel Speed",
+            "Letters in Album Views"
+        ]
     );
+    // Wheel Speed: a picker, Normal as the player came.
+    assert_eq!(row(&ui, &m, "choose:wheel_speed").secondary, "Normal");
+    select_key(&mut ui, &mut m, "choose:wheel_speed");
+    assert_eq!(labels(&ui, &m), ["Normal", "Fast", "Fastest"]);
+    assert_eq!(row(&ui, &m, "set:wheel_speed:0").kind, RowKind::Check(true));
+    let Effect::SetFastScroll(f) = select_key(&mut ui, &mut m, "set:wheel_speed:2") else {
+        panic!("the choice is saved")
+    };
+    assert_eq!(f.wheel_speed, WheelSpeed::Fastest);
+    assert_eq!(
+        f.level(),
+        m.settings.fast_scroll.level(),
+        "letters stay as they were"
+    );
+    assert_eq!(crate::fast_scrolling::summary(f), "Changed");
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(m.navigation.filter, "fast_scrolling");
     assert_eq!(row(&ui, &m, "letters_stay").secondary, "0.7 s");
     m.navigation.focus = 1;
     assert!(hint(&ui, &m).contains("letter stays"));
@@ -2533,6 +2555,102 @@ fn a_fast_spin_stops_at_the_end_of_a_long_list_before_wrapping() {
     assert_eq!(m.navigation.focus, 501);
     let visible = ui.visible_count(&m, &m.library.tracks.clone());
     assert_eq!(m.navigation.scroll, 502 - visible, "the end is in view");
+}
+
+#[test]
+fn a_faster_wheel_speed_moves_more_rows_in_long_lists() {
+    // Rows moved by one detent of a quick turn (two suggested) and of a careful one.
+    let moved = |screen, speed, suggested| {
+        let mut ui = radios();
+        let tracks: Vec<_> = (0..500)
+            .map(|i| Track {
+                id: i,
+                title: format!("T{i:03}"),
+                online: true,
+                ..Default::default()
+            })
+            .collect();
+        let mut m = app(screen);
+        m.library.tracks = tracks.clone();
+        m.replace_queue(tracks, 0).unwrap();
+        m.settings.fast_scroll.wheel_speed = speed;
+        ui.invalidate_catalog();
+        m.navigation.focus = 100;
+        ui.model_action(&mut m, Action::WheelClockwise(suggested));
+        let forward = m.navigation.focus - 100;
+        m.navigation.focus = 100;
+        ui.model_action(&mut m, Action::WheelCounterClockwise(suggested));
+        assert_eq!(100 - m.navigation.focus, forward, "the same both ways");
+        assert!(ui.fast_scroll_until.is_none(), "rows, no letters");
+        forward
+    };
+    use WheelSpeed::{Fast, Fastest, Normal};
+    for speed in [Normal, Fast, Fastest] {
+        assert_eq!(moved(Screen::Tracks, speed, 1), 1, "{speed:?}");
+        assert_eq!(moved(Screen::Queue, speed, 1), 1, "{speed:?}");
+    }
+    assert_eq!(moved(Screen::Tracks, Normal, 2), 2);
+    assert_eq!(moved(Screen::Tracks, Fast, 2), 3);
+    assert_eq!(moved(Screen::Tracks, Fastest, 2), 4);
+    // Up Next, playlists and stations went a row a detent however fast the spin.
+    assert_eq!(moved(Screen::Queue, Normal, 2), 1);
+    assert_eq!(moved(Screen::Queue, Fast, 2), 3);
+    assert_eq!(moved(Screen::Queue, Fastest, 2), 4);
+}
+
+#[test]
+fn a_faster_wheel_speed_moves_menus_two_rows_at_most_and_still_goes_round() {
+    let mut ui = radios();
+    let mut m = app(Screen::Settings);
+    let tracks = m.library.tracks.clone();
+    let last = ui.rows(&m, &tracks).len() - 1;
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, 1, "Normal: a row a detent");
+    m.settings.fast_scroll.wheel_speed = WheelSpeed::Fastest;
+    ui.model_action(&mut m, Action::WheelClockwise(1));
+    assert_eq!(m.navigation.focus, 2, "a careful turn: one row");
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, 4, "a spin: two");
+    // The spin reaches the last row, then goes round as at Normal.
+    m.navigation.focus = last - 1;
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, last);
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, 0);
+    ui.model_action(&mut m, Action::WheelCounterClockwise(4));
+    assert_eq!(m.navigation.focus, last);
+}
+
+#[test]
+fn a_faster_wheel_speed_leaves_volume_sheets_and_covers_alone() {
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    m.settings.fast_scroll.wheel_speed = WheelSpeed::Fastest;
+    assert_eq!(
+        ui.model_action(&mut m, Action::WheelClockwise(4)),
+        Effect::AdjustVolume(2),
+        "the volume never jumps"
+    );
+    ui.model_action(&mut m, Action::Select);
+    assert_eq!(m.navigation.modal, Some(Modal::ContextMenu));
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.modal_focus, 1, "a sheet: a row a detent");
+    // Letters in Album Views off: a spin moves two covers at most.
+    let mut m = app(Screen::Albums);
+    m.library.tracks = (0..60)
+        .map(|i| Track {
+            id: i,
+            title: format!("Song {i}"),
+            album: format!("Album {i:02}"),
+            online: true,
+            ..Default::default()
+        })
+        .collect();
+    ui.invalidate_catalog();
+    m.settings.fast_scroll.wheel_speed = WheelSpeed::Fastest;
+    m.settings.fast_scroll.album_views = false;
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, 2);
 }
 
 #[test]

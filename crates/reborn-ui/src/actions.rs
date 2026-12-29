@@ -290,9 +290,10 @@ impl Ui {
         }
     }
 
-    /// Context-specific wheel policy. Only long library lists honour the
+    /// Context-specific wheel policy. At Normal only long library lists honour the
     /// input layer's acceleration suggestion; every other context moves
-    /// exactly one row, item or value per detent.
+    /// exactly one row, item or value per detent. A faster Wheel Speed also moves the
+    /// other long lists by the suggestion, and menus two rows at most.
     pub(crate) fn wheel(&mut self, m: &mut AppModel, tracks: &[Track], suggested: i32) -> Effect {
         let direction = suggested.signum();
         if m.navigation.modal.is_none() && m.screen == Screen::NowPlaying && m.current().is_some() {
@@ -365,13 +366,30 @@ impl Ui {
         if accelerate && !Self::albums_by_row(m) && suggested.abs() >= LETTER_SCROLL_STEPS {
             self.fast_scroll_until = Some(now + stay);
         }
-        // Albums without letters (#171) browse cover by cover: a spin moves two at most.
-        let suggested = if Self::albums_by_row(m) {
-            suggested.clamp(-2, 2)
+        let speed = m.settings.fast_scroll.wheel_speed;
+        let steps = suggested.abs();
+        let rows = if m.navigation.modal.is_some() {
+            1
+        } else if accelerate
+            || (speed != WheelSpeed::Normal
+                && self.row_count(m, tracks) >= ACCELERATED_LIST_MINIMUM)
+        {
+            speed.rows(steps)
         } else {
-            suggested
+            speed.menu_rows(steps)
         };
-        self.move_focus(m, tracks, if accelerate { suggested } else { direction });
+        // Albums without letters (#171) browse cover by cover: a spin moves two at most.
+        let rows = if Self::albums_by_row(m) {
+            rows.min(2)
+        } else {
+            rows
+        };
+        let before = m.navigation.focus;
+        self.move_focus(m, tracks, direction * rows);
+        // Two rows were more than a menu had left: one, which also goes round at its end.
+        if !accelerate && rows > 1 && m.navigation.focus == before {
+            self.move_focus(m, tracks, direction);
+        }
         Effect::None
     }
 

@@ -2193,7 +2193,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 1;
         }
     );
-    // #256, #171: Fast Scrolling's two slider cards and its switch.
+    // #256, #171: Fast Scrolling's two slider cards, Wheel Speed and its switch.
     case!(
         "51fa-fast-scrolling",
         at(Screen::Customize, "fast_scrolling"),
@@ -2206,9 +2206,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "51fb-fast-scrolling-albums",
         at(Screen::Customize, "fast_scrolling"),
         |_, m| {
-            m.navigation.focus = 2;
+            m.navigation.focus = 3;
             m.settings.fast_scroll = m.settings.fast_scroll.with_level(10);
             m.settings.fast_scroll.album_views = false;
+        }
+    );
+    case!(
+        "51fc-wheel-speed",
+        at(Screen::Customize, "choose:wheel_speed"),
+        |_, m| {
+            m.navigation.focus = 1;
+            m.settings.fast_scroll.wheel_speed = reborn_core::WheelSpeed::Fast;
         }
     );
     cases.extend(preview_buttons::cases(at));

@@ -73,7 +73,8 @@ pub mod whats_new;
 use reborn_core::{
     platform::{ChargingState, LowBattery, UsbTransfer, WifiProblem},
     Action, AppModel, AudioOutput, CodecPreference, ConfirmAction, Modal, NavigationFrame,
-    PlatformTask, RadioRequest, RadioScan, RepeatMode, Screen, ShuffleMode, Track, WrapAround,
+    PlatformTask, RadioRequest, RadioScan, RepeatMode, Screen, ShuffleMode, Track, WheelSpeed,
+    WrapAround,
 };
 use reborn_graphics::Quad;
 use std::{

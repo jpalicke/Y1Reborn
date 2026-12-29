@@ -1,6 +1,7 @@
 //! Settings > Buttons & Wheel > Fast Scrolling (Y2Reborn #256, #171): two slider cards, Letters
 //! Start (how quick a spin must be before a long list steps by letter) and Letters Stay (how long
-//! the letter stays after the last detent), and the switch Letters in Album Views. It is
+//! the letter stays after the last detent), Wheel Speed's picker (how far the wheel moves a list by
+//! rows) and the switch Letters in Album Views. It is
 //! `Screen::Customize` with the filter `FAST_SCROLLING`, so a session saved here reads in older
 //! versions. Select on a card lets the wheel move it, live; Select or Back ends.
 use crate::canvas::Canvas;
@@ -17,6 +18,7 @@ pub(crate) const FAST_SCROLLING: &str = "fast_scrolling";
 pub(crate) const OPEN: &str = "customize:fast_scrolling";
 pub(crate) const START: &str = "letters_start";
 pub(crate) const STAY: &str = "letters_stay";
+pub(crate) const WHEEL_SPEED: &str = "choose:wheel_speed";
 pub(crate) const ALBUM_VIEWS: &str = "letters_album_views";
 
 /// The card the wheel moves.
@@ -26,12 +28,18 @@ pub(crate) enum Slider {
     Stay,
 }
 
-/// The rows: the two cards, then the switch.
+/// The rows: the two cards, then Wheel Speed and the switch.
 pub(crate) fn rows(m: &AppModel) -> Page {
     let f = m.settings.fast_scroll;
     Page::rows(vec![
         row("Letters Start", START, f.start_label()),
         row("Letters Stay", STAY, f.stay_label()),
+        row(
+            "Wheel Speed",
+            WHEEL_SPEED,
+            crate::customize::current(m, "wheel_speed"),
+        )
+        .with_kind(RowKind::Chevron),
         row("Letters in Album Views", ALBUM_VIEWS, "").with_kind(RowKind::Toggle(f.album_views)),
     ])
 }
@@ -120,7 +128,7 @@ impl Ui {
     }
 }
 
-/// The page: the two cards, then the switch and the line about the row in focus.
+/// The page: the two cards, then the other rows and the line about the row in focus.
 pub(crate) fn draw(c: &mut Canvas, ui: &Ui, m: &AppModel, page: &Page, focus: usize, on: bool) {
     let f = m.settings.fast_scroll;
     let mut y = 38.;

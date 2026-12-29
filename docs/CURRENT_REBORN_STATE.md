@@ -1,5 +1,18 @@
 # Current Reborn state on the Y2
 
+## Wheel Speed: Normal, Fast, Fastest
+
+- **Settings > Buttons & Wheel > Fast Scrolling > Wheel Speed** (`FastScroll::wheel_speed`, `WheelSpeed` in
+  reborn-core `fast_scroll.rs`; picker `choose:wheel_speed`). Normal is the wheel as it was, and the default.
+- **Sooner**: `row_gate` is the spin that suggests two rows: 66 ms and 4 detents, Fast 72 ms and 3, Fastest 80 ms
+  and 3 (`InputManager::set_row_gate`). A careful turn (82 ms) stays one row. Letters Start alone sets when letters
+  come.
+- **Further** (`Ui::wheel`): a detent that suggests 2 / 3 / 4 rows moves a long list 3 / 4 / 5 at Fast and 4 / 6 / 8
+  at Fastest. Any list of 40 rows or more counts as long then (Up Next, playlists, stations: one row at Normal).
+  Shorter lists and menus move two at most and still go round. Sheets, volume, seeking and lyrics are unchanged.
+- **Quicker to settle**: `motion::apply` runs a list's and its highlight's glide 1.5 / 2.5 times as fast.
+- Tried by tests only, not on a player yet ([cadence](ui/REBORN-WHEEL-CADENCE.md)).
+
 ## Innioasis Y1: Headphone Level drives the headphone amplifier
 
 - The Y1's kernel has no `HP Output Level`, so every level played at Master −24 dB, which its codec clamps to its
@@ -7,7 +20,8 @@
   where Master cannot reach −24 dB: Low −14 (as before), Medium −8, High 0 dB, the distances of
   `HpLevel::peak_dbv`, so `volume_for_level` and `safe_volume` hold. `hp_level_live` stays unknown (the volume
   stays in software, `dac_volume::engage` leaves the stream alone); a higher level fades in (`level_raised`).
-- Tests `gain_level_tests`; `rb_sink_open` run against a stand-in ALSA card. Not heard on a player yet.
+- Tests `gain_level_tests`; `rb_sink_open` run against a stand-in ALSA card. On a Y1 (2026-12-28, by ear) Medium
+  and High are louder than Low; High distorts some with in-ear headphones.
 
 ## Settings v2: eight places that say what they hold, every setting explained
 

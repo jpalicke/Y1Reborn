@@ -63,7 +63,7 @@ Settings                     (a line under the places says what the one in focus
 │  ├ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
 │  │                         (or Delete This Layout) (each layer: the player drawn, a button's page,
 │  │                         its command picker)
-│  └ Fast Scrolling          Letters Start card · Letters Stay card · Letters in Album Views
+│  └ Fast Scrolling          Letters Start card · Letters Stay card · Wheel Speed › · Letters in Album Views
 ├ Library                    Home Menu › · Browsing › · Scan for Music · Storage › · Wi-Fi Share › · Last.fm ›
 │  ├ Home Menu               the places on Home and their order
 │  └ Browsing                Cover Flow · Sort Albums · Artist's Albums › · Artists List · Audiobook Series
@@ -116,7 +116,8 @@ detents at a spin speed of 54 ms or less, the mean of the middle three of the la
 replayed on a player, `docs/ui/REBORN-WHEEL-CADENCE.md`). In letter mode a letter
 follows the last one the same way after 150 ms at the earliest (`LETTER_PACE`). **Letters Stay** (0.5–2.0 s in 0.1 s, 0.7 s as it came) is how long the letter stays
 after the last detent. **Letters in Album Views** (on): off, Albums and Cover Flow never step by letter and a
-spin moves two albums at most. Buttons & Wheel's row says Normal while all three are as they came, else Changed.
+spin moves two albums at most. **Wheel Speed** (Normal, Fast, Fastest; `WheelSpeed`) is how far and how soon a
+spin moves a list by rows. Buttons & Wheel's row says Normal while all four are as they came, else Changed.
 
 Browsing's **Audiobook Series** (a switch, on by default, Y2Linux #144) shows a series on Audiobooks as one row
 that opens its books in series order (`books::series_books`); off, every book stands on its own.

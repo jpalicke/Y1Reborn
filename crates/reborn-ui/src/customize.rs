@@ -8,8 +8,8 @@ use crate::buttons_page::parse;
 use crate::pages::{row, Page};
 use crate::{RowKind, Ui};
 use reborn_core::{
-    AlbumOrder, AlbumView, AppModel, ArtistAlbums, ArtistsList, Effect, Haptics, WheelClick,
-    WrapAround,
+    AlbumOrder, AlbumView, AppModel, ArtistAlbums, ArtistsList, Effect, FastScroll, Haptics,
+    WheelClick, WheelSpeed, WrapAround,
 };
 
 /// The navigation filters of Customize's pages.
@@ -216,12 +216,44 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
             .map(|(v, name, meaning)| choice(name, meaning, s.haptics == v, Effect::SetHaptics(v)))
             .into(),
         ),
+        "wheel_speed" => (
+            "Wheel Speed",
+            [
+                (
+                    WheelSpeed::Normal,
+                    "Normal",
+                    "A row a step; a quick spin moves long lists by two.",
+                ),
+                (
+                    WheelSpeed::Fast,
+                    "Fast",
+                    "A quick spin moves long lists by three rows, menus by two.",
+                ),
+                (
+                    WheelSpeed::Fastest,
+                    "Fastest",
+                    "A quick spin moves long lists by four rows or more, menus by two.",
+                ),
+            ]
+            .map(|(v, name, meaning)| {
+                choice(
+                    name,
+                    meaning,
+                    s.fast_scroll.wheel_speed == v,
+                    Effect::SetFastScroll(FastScroll {
+                        wheel_speed: v,
+                        ..s.fast_scroll
+                    }),
+                )
+            })
+            .into(),
+        ),
         _ => return None,
     })
 }
 
 /// The name of a picker setting's current choice, for its row.
-fn current(m: &AppModel, setting: &str) -> &'static str {
+pub(crate) fn current(m: &AppModel, setting: &str) -> &'static str {
     choices(m, setting)
         .and_then(|(_, all)| all.into_iter().find(|c| c.chosen))
         .map_or("", |c| c.name)

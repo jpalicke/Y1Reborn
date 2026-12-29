@@ -1,6 +1,6 @@
 //! Fast scrolling's settings (Y2Reborn #256, #171): how quick a spin must be before a long list
-//! steps by letter, how long the letter stays after the last detent, and whether the album views
-//! step by letter at all.
+//! steps by letter, how long the letter stays after the last detent, whether the album views
+//! step by letter at all, and how far the wheel moves a list (Wheel Speed).
 use serde::{Deserialize, Serialize};
 
 /// The levels of Letters Start, Easier to Harder (13 since 9.3.57; 7 before, saved as
@@ -35,6 +35,59 @@ const GATES: [(u64, u32); LETTERS_START_LEVELS as usize] = [
     (36_000, 10),
 ];
 
+/// How far and how soon the wheel moves a list. One detent on its own is one row at every speed,
+/// and none of them changes when letters come (Letters Start does).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WheelSpeed {
+    #[default]
+    Normal,
+    Fast,
+    Fastest,
+}
+impl WheelSpeed {
+    /// The spin from which a detent suggests two rows: (spin speed at most, microseconds; detents
+    /// at least). All lie under a careful turn's 82 ms (docs/ui/REBORN-WHEEL-CADENCE.md).
+    pub const fn row_gate(self) -> (u64, u32) {
+        match self {
+            Self::Normal => (66_000, 4),
+            Self::Fast => (72_000, 3),
+            Self::Fastest => (80_000, 3),
+        }
+    }
+
+    /// The rows one detent moves a long list, for the steps the wheel suggests.
+    pub fn rows(self, suggested: i32) -> i32 {
+        match (self, suggested) {
+            (Self::Normal, n) => n,
+            (_, ..=1) => 1,
+            (Self::Fast, 2) => 3,
+            (Self::Fast, 3) => 4,
+            (Self::Fast, _) => 5,
+            (Self::Fastest, 2) => 4,
+            (Self::Fastest, 3) => 6,
+            (Self::Fastest, _) => 8,
+        }
+    }
+
+    /// The rows one detent moves a short menu: two at most, so a spin does not fly past it.
+    pub fn menu_rows(self, suggested: i32) -> i32 {
+        match self {
+            Self::Normal => 1,
+            Self::Fast | Self::Fastest => suggested.clamp(1, 2),
+        }
+    }
+
+    /// How much quicker than at Normal a list and its highlight glide to the next row.
+    pub fn glide(self) -> f32 {
+        match self {
+            Self::Normal => 1.,
+            Self::Fast => 1.5,
+            Self::Fastest => 2.5,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FastScroll {
@@ -49,6 +102,8 @@ pub struct FastScroll {
     pub letters_stay_ms: u16,
     /// Albums (Cover Flow and the list) step by letter on a fast spin; off: by row.
     pub album_views: bool,
+    /// How far and how soon the wheel moves a list by rows.
+    pub wheel_speed: WheelSpeed,
 }
 
 impl Default for FastScroll {
@@ -58,6 +113,7 @@ impl Default for FastScroll {
             letters_start_odd: None,
             letters_stay_ms: 700,
             album_views: true,
+            wheel_speed: WheelSpeed::Normal,
         }
     }
 }
@@ -184,5 +240,38 @@ mod tests {
         let partial: FastScroll = serde_json::from_str(r#"{"letters_stay_ms":1200}"#).unwrap();
         assert_eq!(partial.letters_start, 3);
         assert!(partial.album_views);
+    }
+
+    #[test]
+    fn normal_wheel_speed_moves_exactly_what_the_wheel_suggests() {
+        for suggested in 1..=8 {
+            assert_eq!(WheelSpeed::Normal.rows(suggested), suggested);
+            assert_eq!(WheelSpeed::Normal.menu_rows(suggested), 1);
+        }
+        assert_eq!(WheelSpeed::Normal.glide(), 1.);
+        assert_eq!(FastScroll::default().wheel_speed, WheelSpeed::Normal);
+        // Settings saved before Wheel Speed keep the wheel they had.
+        let saved: FastScroll = serde_json::from_str(r#"{"letters_start":4}"#).unwrap();
+        assert_eq!(saved.wheel_speed, WheelSpeed::Normal);
+    }
+
+    #[test]
+    fn faster_wheel_speeds_move_further_and_a_single_step_stays_one_row() {
+        let (normal, fast, fastest) = (WheelSpeed::Normal, WheelSpeed::Fast, WheelSpeed::Fastest);
+        for speed in [normal, fast, fastest] {
+            assert_eq!(speed.rows(1), 1);
+            assert_eq!(speed.menu_rows(1), 1);
+        }
+        for suggested in 2..=4 {
+            assert!(normal.rows(suggested) < fast.rows(suggested));
+            assert!(fast.rows(suggested) < fastest.rows(suggested));
+            // A short menu must not fly past its rows.
+            assert_eq!(fast.menu_rows(suggested), 2);
+            assert_eq!(fastest.menu_rows(suggested), 2);
+        }
+        assert!(normal.row_gate().0 < fast.row_gate().0);
+        assert!(fast.row_gate().0 < fastest.row_gate().0);
+        assert!(fast.row_gate().1 < normal.row_gate().1);
+        assert!(normal.glide() < fast.glide() && fast.glide() < fastest.glide());
     }
 }

@@ -155,6 +155,8 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
     let mut band: Option<(f32, usize)> = None;
     // Smooth Scrolling off (Y2Reborn #114): lists and their highlight jump; the rest still moves.
     let glide = m.settings.smooth_scrolling;
+    // A faster Wheel Speed brings a list and its highlight to the next row sooner.
+    let pace = m.settings.fast_scroll.wheel_speed.glide();
     for mark in &marks {
         match *mark {
             Moving::Focus { .. } if !glide => {}
@@ -195,7 +197,7 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                 };
                 // Without the glide the list lands at once, but its extra rows still hide (Y2Reborn #248).
                 let mut v = if glide {
-                    ease(&key, None, target, CALM, 0.3)
+                    ease(&key, None, target, CALM * pace, 0.3)
                 } else {
                     ui.motion.reset(&key, target);
                     target
@@ -236,7 +238,7 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     continue;
                 }
                 let key = format!("focus:{layer}:{screen}");
-                let mut v = ease(&key, None, y, QUICK, 0.3);
+                let mut v = ease(&key, None, y, QUICK * pace, 0.3);
                 if (y - v).abs() > 160. {
                     ui.motion.reset(&key, y);
                     v = y;
@@ -495,5 +497,40 @@ mod tests {
         let late = m.ease("y", None, 530., CALM, 0.3, t0 + Duration::from_millis(100));
         let two = (530. - first) * (1. - (-CALM / 30.).exp());
         assert!(late - first <= two + 0.01, "{} > {two}", late - first);
+    }
+
+    #[test]
+    fn a_faster_wheel_speed_brings_the_highlight_to_its_row_sooner() {
+        // One frame after the wheel moved the highlight a row: the part of the way still to go.
+        let left = |speed| {
+            let ui = crate::Ui {
+                ui_motion: true,
+                ..Default::default()
+            };
+            let mut m = AppModel {
+                screen: reborn_core::Screen::Settings,
+                ..Default::default()
+            };
+            m.settings.fast_scroll.wheel_speed = speed;
+            ui.draw(&m, &[], false);
+            let at = |key: &str| {
+                let springs = ui.motion.springs.borrow();
+                let (_, s) = springs.iter().find(|(k, _)| k.starts_with(key)).unwrap();
+                (s.value, s.target)
+            };
+            let (from, _) = at("focus:");
+            // Longer than a frame, so the glide's first step is exactly one.
+            std::thread::sleep(Duration::from_millis(20));
+            m.navigation.focus = 1;
+            ui.draw(&m, &[], false);
+            let (value, target) = at("focus:");
+            assert_ne!(from, target);
+            (target - value) / (target - from)
+        };
+        use reborn_core::WheelSpeed::{Fast, Fastest, Normal};
+        let (normal, fast, fastest) = (left(Normal), left(Fast), left(Fastest));
+        assert!((normal - (-QUICK * FRAME).exp()).abs() < 0.01, "{normal}");
+        assert!(fast < normal && fastest < fast, "{normal} {fast} {fastest}");
+        assert!(fastest > 0., "still a glide, not a jump");
     }
 }
